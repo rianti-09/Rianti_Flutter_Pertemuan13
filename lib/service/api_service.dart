@@ -2,13 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http_parser/http_parser.dart';
 import '../model/Product.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://127.0.0.1:8010/api';
-  static const String storageUrl = 'http://127.0.0.1:8010/storage';
+  static const String baseUrl = 'http://127.0.0.1:8000/api';
+  static const String storageUrl = 'http://127.0.0.1:8000/storage';
 
   static String getImageUrl(String? imagePath) {
     if (imagePath == null || imagePath.isEmpty) return '';
@@ -393,7 +392,7 @@ class ApiService {
         filename: 'product_${DateTime.now().millisecondsSinceEpoch}.jpg',
         contentType: MediaType('image', 'jpeg'),
       ); // http.MultipartFile.fromBytes
-      request.files.add(await multipartFile);
+      request.files.add(multipartFile);
 
       print('Request URL: ${request.url}');
       print('Request files count: ${request.files.length}');
@@ -414,6 +413,48 @@ class ApiService {
       }
     } catch (e) {
       print('Upload image error: $e');
+      throw Exception('Gagal upload gambar: $e');
+    }
+  }
+
+  // Upload gambar dari bytes (digunakan oleh Flutter Web).
+  static Future<String> uploadImageBytes(
+    int productId,
+    Uint8List imageBytes,
+  ) async {
+    try {
+      if (imageBytes.isEmpty) {
+        throw Exception('Data gambar kosong');
+      }
+
+      if (imageBytes.length > 2 * 1024 * 1024) {
+        throw Exception('File terlalu besar (max 2MB)');
+      }
+
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/products/$productId/upload-image'),
+      )..headers['Accept'] = 'application/json';
+
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'image',
+          imageBytes,
+          filename: 'product_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
+
+      final response = await request.send();
+      final responseBody = await response.stream.bytesToString();
+
+      if (response.statusCode == 200) {
+        final decoded = json.decode(responseBody);
+        return decoded['image_url'] ?? '';
+      }
+
+      throw Exception('Upload gagal: ${response.statusCode} - $responseBody');
+    } catch (e) {
       throw Exception('Gagal upload gambar: $e');
     }
   }
